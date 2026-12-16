@@ -38,10 +38,12 @@ jobs:
 
       # The routed design behind the README's layout figures: final DEF, metrics and the
       # post-route timing and power summaries, on their own branch so main stays small
-      - name: Publish layout data to the layout-data branch
-        if: github.ref == 'refs/heads/main'
+      # (layout-data for main, layout-data-<branch> for any other branch)
+      - name: Publish layout data
         shell: bash
         run: |
+          BRANCH=layout-data
+          [ "$GITHUB_REF_NAME" = "main" ] || BRANCH="layout-data-${GITHUB_REF_NAME//\//-}"
           OUT=$(mktemp -d)
           cp runs/wokwi/final/def/*.def "$OUT/" && gzip -9 "$OUT"/*.def
           cp runs/wokwi/final/metrics.csv runs/wokwi/final/metrics.json "$OUT/" 2>/dev/null || true
@@ -59,7 +61,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Layout data for ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:layout-data
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH"
 
   precheck:
     needs: gds
