@@ -36,7 +36,7 @@ each with clock gating on and off.
 | **Output** | one spike address per clock, round-robin, valid/ready handshake |
 | **Clock** | 50 MHz |
 | **Clock gating** | one `sky130_fd_sc_hd__dlclkp` per neuron, switchable off for comparison |
-| **Size** | 2,372 cells after place and route, 1x2 Tiny Tapeout tiles |
+| **Size** | 2,437 cells after place and route, 1x2 Tiny Tapeout tiles |
 
 ---
 
@@ -187,8 +187,8 @@ L = 1, R = 1, a tick every 100 clocks, the same stimulus with gating on and off.
 standard cell is drawn at its placed location and coloured by the RTL module it was synthesised
 from; N0–N15 mark the centre of each neuron, and the 16 outlined yellow cells are the per-neuron
 clock gates. Right: standard-cell area by module, fill, decap and tap cells excluded. The sixteen
-neurons take 57 % of the 25,142 µm² of logic, the shared integrate-and-fire datapath with the flags
-and PEEK mux 12 %.</sub>
+neurons take 54 % of the 25,173 µm² of logic, the shared integrate-and-fire datapath with the flags
+and PEEK mux 16 %.</sub>
 
 | Floorplan and I/O pins | Clock tree (CTS) | Standard-cell density |
 |:---:|:---:|:---:|
@@ -218,14 +218,40 @@ on every push to `main`. Explore the same GDS in 3D at
 | DRC (Magic), routing DRC, LVS, antenna | 0 errors, 0 violations |
 | Tiny Tapeout precheck | pass |
 | Gate-level simulation of the routed netlist | tests 1–15 pass, 0 chip-model mismatches |
-| Utilisation | 75 % of the 34,255 µm² core (2,372 logic cells) |
-| Hold slack, every corner | +0.11 ns or more |
-| Setup slack at 50 MHz, typical corner (tt, 25 °C, 1.80 V) | **+7.89 ns**: f<sub>max</sub> ≈ 83 MHz |
-| Setup slack at 50 MHz, slow corner (ss, 100 °C, 1.60 V) | **−3.28 ns** (−3.88 ns at maximum wire RC): f<sub>max</sub> ≈ 43 MHz (42 MHz) |
+| Setup at 50 MHz, all 9 corners | **0 violations**, worst slack +1.03 ns |
+| Hold, all 9 corners | **0 violations**, worst slack +0.12 ns |
+| Typical corner (tt, 25 °C, 1.80 V) | setup slack +8.98 ns: f<sub>max</sub> ≈ 91 MHz |
+| Slow corner (ss, 100 °C, 1.60 V) | setup slack +1.52 ns (+1.03 ns at maximum wire RC): f<sub>max</sub> ≈ 54 MHz (53 MHz) |
+| Utilisation | 75 % of the 34,255 µm² core (2,437 logic cells) |
+| Max-slew and max-capacitance checks | warnings only: 175 slew at the typical corner; 870 slew and 11 capacitance at the slow corner |
 
-50 MHz is met at the typical and fast corners. At the slow corner the path that decides a spike
-(all 16 neurons' V gathered into the shared integrate-and-fire datapath, then *fire* broadcast back to
-all 16) misses by 3.3–3.9 ns; closing it is the open item below.
+### Timing closure
+
+The first build met 50 MHz at the typical corner but missed it at the slow corner by 3.9 ns. The
+worst-path reports (published with the layout data) showed two causes. The path itself was long:
+V gathered after the leak, then add, saturate and compare, then *fire* fanned out to 160
+multiplexers. And the resizer had used the delay cell `clkdlybuf4s25_1` for 107 of its 115 fanout
+buffers; four of them sat on the worst path, 4.4 ns of its 24.4 ns at the slow corner (nine, 12.0 ns
+of 25.5 ns, in the build with only the shorter path). Each fix alone fell short; together they
+closed it:
+
+| Build (1x2 tiles unless noted) | Setup slack, tt | Setup slack, ss at max RC |
+|---|---|---|
+| First build | +7.89 ns | −3.88 ns |
+| Timing repair after global routing | +8.49 ns | −2.89 ns |
+| 2x2 tiles | +8.60 ns | −2.40 ns |
+| Delay cells excluded from place and route | +8.31 ns | −3.62 ns |
+| Shorter integrate-and-fire path, with repair after global routing | +6.85 ns | −4.93 ns |
+| **Shorter path, reset off the strobes, delay cells excluded (this design)** | **+8.98 ns** | **+1.03 ns** |
+
+- **Delay cells out.** `src/config.json` excludes `clkdlybuf4s*` and `dlymetal6s*` from synthesis
+  and place and route (`EXTRA_EXCLUDED_CELLS`); hold fixing still has the `dlygate4sd*` cells.
+- **A shorter path, with the same behaviour.** V is selected from its register instead of after the
+  leak, the spike decision comes from one add beside the V2 add instead of after saturation, and it
+  returns to the neurons as data rather than as the select of 160 multiplexers. TICK and the
+  one-hot event select are no longer gated with reset, which kept the heavily loaded reset net on
+  the path. Tests 1–15 compare every V and r with the reference model on every clock, before and
+  after.
 
 | | |
 |---|---|
@@ -351,8 +377,8 @@ Tiny Tapeout precheck and runs the same testbench on the routed gate-level netli
 
 | Metric | Value | Source |
 |---|---|---|
-| Area | 25,142 µm² of logic in 2,372 cells; 75 % core utilisation on 1x2 tiles, tap cells included | post-route metrics |
-| Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 83 MHz typical, ≈ 43 MHz slow corner | tests 7 and 14; post-route STA |
+| Area | 25,173 µm² of logic in 2,437 cells; 75 % core utilisation on 1x2 tiles, tap cells included | post-route metrics |
+| Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 91 MHz typical, ≈ 53 MHz at the slow corner | tests 7 and 14; post-route STA |
 | Event-to-spike latency | 2 clocks (fast mode), 3 clocks (slow mode) | test 2, RTL and gate level |
 | Neuron clock edges, gating on | 1.25 % / 2.47 % / 6.26 % of ungated at 5 / 25 / 100 % input | `make workload` |
 
@@ -361,8 +387,6 @@ GATES=yes VCD=1` runs the three activity levels on the routed netlist and writes
 OpenSTA's power analysis with the routed parasitics; the event and spike counts it prints are the
 denominators. (The flow's own power report uses default switching activity, which ignores clock
 gating, so it is not used here.)
-
-**Open item:** setup timing at the slow corner (above).
 
 ---
 
@@ -389,7 +413,9 @@ Where the implementation makes a choice the spec leaves open, or where a spec te
   clock after the write, and events in that clock are discarded. DROP is not cleared.
 - **A hit uses r before the tick:** an event in the same clock as the tick that ends the refractory
   period is still dropped.
-- **Reset is synchronised** with two flops, so it takes effect two clocks after `rst_n` falls.
+- **Reset is synchronised** with two flops, so it takes effect two clocks after `rst_n` falls. It
+  overrides every register, so TICK and the event select are not gated with it; ACTIVE is held low
+  during reset instead.
 - **`IN_VALID` and `CFG_WE` in the same clock** both act on the same `ui_in` byte; avoid it.
 - **Verilog-only verification.** The spec planned cocotb; this repository keeps everything in
   Verilog, and the CI checks `results.xml` without Python.
