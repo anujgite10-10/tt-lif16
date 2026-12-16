@@ -36,7 +36,7 @@ each with clock gating on and off.
 | **Output** | one spike address per clock, round-robin, valid/ready handshake |
 | **Clock** | 50 MHz |
 | **Clock gating** | one `sky130_fd_sc_hd__dlclkp` per neuron, switchable off for comparison |
-| **Size** | 1,989 standard cells, 1x2 Tiny Tapeout tiles |
+| **Size** | 2,372 cells after place and route, 1x2 Tiny Tapeout tiles |
 
 ---
 
@@ -139,8 +139,8 @@ flowchart TB
   strobe, so an action always uses the data that was on the pins when its strobe was first seen.
   Holds the configuration registers and makes the one-clock CLEAR pulse.
 - **Integrate and fire (shared).** At most one event arrives per clock, so the add-saturate-compare
-  step is built once for the addressed neuron instead of sixteen times. This cut the cell area by
-  26 %, from 21,167 µm² to 15,634 µm², and is what lets the design fit 1x2 tiles.
+  step is built once for the addressed neuron instead of sixteen times. In Yosys this cut the cell
+  area by 26 %, from 21,167 µm² to 15,634 µm², and it is what lets the design fit 1x2 tiles.
 - **16 neurons.** Each holds V (8 bits) and r (2 bits) behind its own `sky130_fd_sc_hd__dlclkp`
   integrated clock gate, plus its own leak subtractor, since a tick reaches all of them at once.
 - **Spike arbiter (always on).** A spike sets its neuron's pending flag; the arbiter moves one pending
@@ -175,20 +175,60 @@ L = 1, R = 1, a tick every 100 clocks, the same stimulus with gating on and off.
 
 ## 🔬 The chip
 
+### Layout by RTL module
+
+<p align="center">
+  <img src="docs/images/chip_layout_modules.png" alt="Placed and routed LIF-16 with every cell coloured by RTL module, and a bar chart of cell area by module" width="96%">
+</p>
+
+<sub>**Placed and routed LIF-16 on SkyWater 130 nm** (Tiny Tapeout 1x2 tiles, 161 × 226 µm). Every
+standard cell is drawn at its placed location and coloured by the RTL module it was synthesised
+from; N0–N15 mark the centre of each neuron, and the 16 outlined yellow cells are the per-neuron
+clock gates. Right: standard-cell area by module, fill, decap and tap cells excluded. The sixteen
+neurons take 57 % of the 25,142 µm² of logic, the shared integrate-and-fire datapath with the flags
+and PEEK mux 12 %.</sub>
+
+| Floorplan and I/O pins | Clock tree (CTS) | Standard-cell density |
+|:---:|:---:|:---:|
+| <img src="docs/images/chip_floorplan.png" alt="Floorplan with power straps and I/O pins" width="260"> | <img src="docs/images/chip_clock_tree.png" alt="Clock tree with 87 buffers and 16 clock gates" width="260"> | <img src="docs/images/chip_density.png" alt="Standard-cell density heat map" width="260"> |
+| 19 input and 24 output pins on the top edge; four VPWR and four VGND straps on met4 | 87 clock buffers (red) and 16 clock gates (orange) clock 244 flip-flops (yellow); each gate drives only its own neuron's V and r | Local utilisation in 10 µm bins: 0.73 on average, up to 1.0 |
+
+<sub>All four figures are drawn with Python (matplotlib) from the final DEF of the Tiny Tapeout GDS
+run, which the `gds` workflow publishes to the [`layout-data`](https://github.com/anujgite10-10/tt-lif16/tree/layout-data) branch with the
+flow's metrics and timing reports. Cell sizes come from the `sky130_fd_sc_hd` LEF; each cell's module
+comes from its instance name, kept by synthesising every module before flattening
+(`SYNTH_HIERARCHY_MODE = deferred_flatten` in `src/config.json`).</sub>
+
+### GDS render
+
 <p align="center">
   <img src="docs/images/gds_render.png" alt="LIF-16 layout on two Tiny Tapeout tiles, rendered from the GDS" width="46%">
 </p>
 
-The layout above is rendered from the GDS by the Tiny Tapeout GDS action and committed back to
-`docs/images/gds_render.png` on every push to `main`, so it always shows the latest build. An
-interactive 3D view of the same GDS is published to
-**[anujgite10-10.github.io/tt-lif16](https://anujgite10-10.github.io/tt-lif16/)** once GitHub
-Pages is enabled for the repository (Settings → Pages → Source: GitHub Actions).
+Rendered from the GDS by the Tiny Tapeout action and committed back to `docs/images/gds_render.png`
+on every push to `main`. Explore the same GDS in 3D at
+**[anujgite10-10.github.io/tt-lif16](https://anujgite10-10.github.io/tt-lif16/)**.
+
+### Sign-off
+
+| Check (Tiny Tapeout GDS run) | Result |
+|---|---|
+| DRC (Magic), routing DRC, LVS, antenna | 0 errors, 0 violations |
+| Tiny Tapeout precheck | pass |
+| Gate-level simulation of the routed netlist | tests 1–15 pass, 0 chip-model mismatches |
+| Utilisation | 75 % of the 34,255 µm² core (2,372 logic cells) |
+| Hold slack, every corner | +0.11 ns or more |
+| Setup slack at 50 MHz, typical corner (tt, 25 °C, 1.80 V) | **+7.89 ns**: f<sub>max</sub> ≈ 83 MHz |
+| Setup slack at 50 MHz, slow corner (ss, 100 °C, 1.60 V) | **−3.28 ns** (−3.88 ns at maximum wire RC): about 42 MHz |
+
+50 MHz is met at the typical and fast corners. At the slow corner the path that decides a spike
+(all 16 neurons' V gathered into the shared integrate-and-fire datapath, then *fire* broadcast back to
+all 16) misses by 3.3–3.9 ns; closing it is the open item below.
 
 | | |
 |---|---|
 | **Process** | SkyWater 130 nm, `sky130_fd_sc_hd` standard cells |
-| **Flow** | Tiny Tapeout `ttsky27a` template, LibreLane |
+| **Flow** | Tiny Tapeout `ttsky27a` template, LibreLane 3.0.17 |
 | **Tiles** | 1x2 (161.00 × 225.76 µm) |
 | **Top module** | `tt_um_anujgite10_10_lif16` |
 | **Clock** | 50 MHz (`clock_hz = 50000000`) |
@@ -307,19 +347,20 @@ Tiny Tapeout precheck and runs the same testbench on the routed gate-level netli
 
 ## 📊 Results so far
 
-| Metric | Value | How |
+| Metric | Value | Source |
 |---|---|---|
-| Standard cells | 1,989 (244 flip-flops, 16 clock gates) | Yosys 0.33, `sky130_fd_sc_hd` typical-corner liberty |
-| Cell area | 15,634 µm², about 46 % of the 1x2 core area | same, before placement buffers and tap cells |
-| Longest combinational path | 7.1 ns at the typical corner, no wire load | ABC's estimate; sign-off timing comes from the GDS flow |
-| Event-to-spike latency | 2 clocks (fast mode), 3 clocks (slow mode) | test 2 |
-| Event and spike throughput | one per clock each: 50 M events/s at 50 MHz | tests 7 and 14 |
+| Area | 25,142 µm² of logic in 2,372 cells, 75 % of a 1x2 tile's core | post-route metrics |
+| Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 83 MHz typical, ≈ 42 MHz slow corner | tests 7 and 14; post-route STA |
+| Event-to-spike latency | 2 clocks (fast mode), 3 clocks (slow mode) | test 2, RTL and gate level |
 | Neuron clock edges, gating on | 1.25 % / 2.47 % / 6.26 % of ungated at 5 / 25 / 100 % input | `make workload` |
 
-**Still to measure** (from the routed design, per the measurement plan): f<sub>max</sub> from the
-worst setup slack, and average power, energy per spike and energy per input event, each with gating
-on and off. `make workload GATES=yes VCD=1` produces the activity files for OpenSTA's power analysis
-on the routed netlist with its parasitics; the spike and event counts it prints are the denominators.
+**Still to measure:** energy per spike and per input event, with gating on and off. `make workload
+GATES=yes VCD=1` runs the three activity levels on the routed netlist and writes the VCD files for
+OpenSTA's power analysis with the routed parasitics; the event and spike counts it prints are the
+denominators. (The flow's own power report uses default switching activity, which ignores clock
+gating, so it is not used here.)
+
+**Open item:** setup timing at the slow corner (above).
 
 ---
 
