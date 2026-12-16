@@ -52,7 +52,15 @@ jobs:
             mkdir -p "$OUT/sta"
             cp "$d/summary.rpt" "$OUT/sta/" 2>/dev/null || true
             for c in "$d"/*/; do
-              [ -f "$c/power.rpt" ] && cp "$c/power.rpt" "$OUT/sta/power_$(basename "$c").rpt"
+              cn=$(basename "$c")
+              [ -f "$c/power.rpt" ] && cp "$c/power.rpt" "$OUT/sta/power_$cn.rpt"
+              # full timing reports (worst paths) for the typical and slow corners
+              case "$cn" in
+                nom_tt_025C_1v80|nom_ss_100C_1v60|max_ss_100C_1v60)
+                  mkdir -p "$OUT/sta/$cn"
+                  cp "$c"*.rpt "$OUT/sta/$cn/" 2>/dev/null || true
+                  gzip -9 "$OUT/sta/$cn"/*.rpt 2>/dev/null || true ;;
+              esac
             done
           done
           cd "$OUT"
@@ -82,8 +90,10 @@ jobs:
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttsky27a
 
+  # The 3D viewer on GitHub Pages shows main only; experiment branches skip it
   viewer:
     needs: gds
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
       pages: write      # to deploy to Pages
