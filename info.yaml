@@ -1,0 +1,60 @@
+# Tiny Tapeout project information
+project:
+  title:        "LIF-16: event-driven spiking neuron array"      # Project title
+  author:       "Anuj Gite"      # Your name
+  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  description:  "16 leaky integrate-and-fire neurons with address-event I/O and per-neuron clock gating"      # One line description of what your project does
+  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
+
+  # How many tiles your design occupies? A single tile is about 167x108 uM.
+  tiles: "1x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2 or 8x2
+
+  # Your top module name must start with "tt_um_". Make it unique by including your github username:
+  top_module:  "tt_um_anujgite10_10_lif16"
+
+  # List your project's source files here.
+  # Source files must be in ./src and you must list each source file separately, one per line.
+  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
+  source_files:
+    - "project.v"
+    - "lif16_ctrl.v"
+    - "lif16_neuron.v"
+    - "lif16_arbiter.v"
+    - "lif16_clkgate.v"
+
+# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
+# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+pinout:
+  # Inputs
+  ui[0]: "EV_ADDR[0] / CFG_DATA[0] / PEEK_ADDR[0]"
+  ui[1]: "EV_ADDR[1] / CFG_DATA[1] / PEEK_ADDR[1]"
+  ui[2]: "EV_ADDR[2] / CFG_DATA[2] / PEEK_ADDR[2]"
+  ui[3]: "EV_ADDR[3] / CFG_DATA[3] / PEEK_ADDR[3]"
+  ui[4]: "EV_WEIGHT[0] / CFG_DATA[4]"
+  ui[5]: "EV_WEIGHT[1] / CFG_DATA[5]"
+  ui[6]: "EV_WEIGHT[2] / CFG_DATA[6]"
+  ui[7]: "EV_WEIGHT[3] / CFG_DATA[7]"
+
+  # Outputs
+  uo[0]: "OUT_ADDR[0] / V[0]"
+  uo[1]: "OUT_ADDR[1] / V[1]"
+  uo[2]: "OUT_ADDR[2] / V[2]"
+  uo[3]: "OUT_ADDR[3] / V[3]"
+  uo[4]: "OUT_VALID / V[4]"
+  uo[5]: "DROP / V[5]"
+  uo[6]: "OVERFLOW / V[6]"
+  uo[7]: "ACTIVE / V[7]"
+
+  # Bidirectional pins
+  uio[0]: "IN_VALID"
+  uio[1]: "OUT_READY"
+  uio[2]: "CFG_WE"
+  uio[3]: "CFG_ADDR[0]"
+  uio[4]: "CFG_ADDR[1]"
+  uio[5]: "TICK"
+  uio[6]: "PEEK"
+  uio[7]: ""
+
+# Do not change!
+yaml_version: 6
