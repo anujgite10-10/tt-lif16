@@ -219,7 +219,7 @@ on every push to `main`. Explore the same GDS in 3D at
 | Utilisation | 75 % of the 34,255 µm² core (2,372 logic cells) |
 | Hold slack, every corner | +0.11 ns or more |
 | Setup slack at 50 MHz, typical corner (tt, 25 °C, 1.80 V) | **+7.89 ns**: f<sub>max</sub> ≈ 83 MHz |
-| Setup slack at 50 MHz, slow corner (ss, 100 °C, 1.60 V) | **−3.28 ns** (−3.88 ns at maximum wire RC): about 42 MHz |
+| Setup slack at 50 MHz, slow corner (ss, 100 °C, 1.60 V) | **−3.28 ns** (−3.88 ns at maximum wire RC): f<sub>max</sub> ≈ 43 MHz (42 MHz) |
 
 50 MHz is met at the typical and fast corners. At the slow corner the path that decides a spike
 (all 16 neurons' V gathered into the shared integrate-and-fire datapath, then *fire* broadcast back to
@@ -349,8 +349,8 @@ Tiny Tapeout precheck and runs the same testbench on the routed gate-level netli
 
 | Metric | Value | Source |
 |---|---|---|
-| Area | 25,142 µm² of logic in 2,372 cells, 75 % of a 1x2 tile's core | post-route metrics |
-| Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 83 MHz typical, ≈ 42 MHz slow corner | tests 7 and 14; post-route STA |
+| Area | 25,142 µm² of logic in 2,372 cells; 75 % core utilisation on 1x2 tiles, tap cells included | post-route metrics |
+| Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 83 MHz typical, ≈ 43 MHz slow corner | tests 7 and 14; post-route STA |
 | Event-to-spike latency | 2 clocks (fast mode), 3 clocks (slow mode) | test 2, RTL and gate level |
 | Neuron clock edges, gating on | 1.25 % / 2.47 % / 6.26 % of ungated at 5 / 25 / 100 % input | `make workload` |
 
