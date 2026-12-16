@@ -35,6 +35,9 @@
   "//": "in its instance name (used to colour the layout figures by module)",
   "SYNTH_HIERARCHY_MODE": "deferred_flatten",
 
+  "//": "Repair setup timing again after global routing, with the routed wire lengths",
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
+
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
