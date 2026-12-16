@@ -12,6 +12,21 @@
 
 > *Sixteen silicon neurons that sleep until a spike arrives.*
 
+**LIF-16** is a 16-neuron leaky integrate-and-fire (LIF) spiking neural network chip, written in
+Verilog for the SkyWater 130 nm process and built through [Tiny Tapeout](https://tinytapeout.com).
+Input spikes arrive as address events (a neuron address and a 4-bit signed weight); each neuron
+integrates them into an 8-bit membrane potential with a programmable threshold, a linear leak and a
+refractory period, and output spikes leave as neuron addresses through a round-robin arbiter. Every
+neuron sits behind its own clock gate, so a neuron with nothing to do receives no clock edges. The
+design fits two Tiny Tapeout tiles (161 × 226 µm) and meets timing at 50 MHz in all nine timing
+corners.
+
+<p align="center">
+  <img src="docs/images/chip_annotated.png" alt="GDS render of LIF-16 with the input stage, integrate-and-fire datapath, spike arbiter, 16 neurons, clock gates and I/O pins marked" width="90%">
+</p>
+
+<p align="center"><b>3D view:</b> <a href="https://anujgite10-10.github.io/tt-lif16/">anujgite10-10.github.io/tt-lif16</a></p>
+
 ---
 
 ## 🧠 At a glance
@@ -131,14 +146,6 @@ en_i = !GATE_EN | reset | clear | hit_i | (tick & ((L != 0 & V_i != 0) | r_i != 
 | Floorplan and I/O pins | Clock tree (CTS) | Standard-cell density |
 |:---:|:---:|:---:|
 | <img src="docs/images/chip_floorplan.png" alt="Floorplan with power straps and I/O pins" width="260"> | <img src="docs/images/chip_clock_tree.png" alt="Clock tree with 87 buffers and 16 clock gates" width="260"> | <img src="docs/images/chip_density.png" alt="Standard-cell density heat map" width="260"> |
-
-### GDS render
-
-<p align="center">
-  <img src="docs/images/gds_render.png" alt="LIF-16 layout on two Tiny Tapeout tiles, rendered from the GDS" width="46%">
-</p>
-
-<p align="center"><b>3D view:</b> <a href="https://anujgite10-10.github.io/tt-lif16/">anujgite10-10.github.io/tt-lif16</a></p>
 
 ### Sign-off
 
