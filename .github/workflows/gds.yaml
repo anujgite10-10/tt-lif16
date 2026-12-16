@@ -1,0 +1,65 @@
+name: gds
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  gds:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write   # to save the chip render into docs/images
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@ttsky27a
+        with:
+          pdk: sky130A
+
+      # Keep the README's chip picture in step with the latest layout
+      - name: Save chip render to docs/images
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          if [ ! -f gds_render.png ]; then echo "no gds_render.png"; exit 0; fi
+          mkdir -p docs/images
+          cp gds_render.png docs/images/gds_render.png
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/gds_render.png
+          if git diff --cached --quiet; then echo "render unchanged"; exit 0; fi
+          git commit -m "Update chip render [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+  precheck:
+    needs: gds
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Run Tiny Tapeout Precheck
+        uses: TinyTapeout/tt-gds-action/precheck@ttsky27a
+
+  gl_test:
+    needs: gds
+    runs-on: ubuntu-26.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: GL test
+        uses: TinyTapeout/tt-gds-action/gl_test@ttsky27a
+
+  viewer:
+    needs: gds
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write      # to deploy to Pages
+      id-token: write   # to verify the deployment originates from an appropriate source
+    steps:
+      - uses: TinyTapeout/tt-gds-action/viewer@ttsky27a

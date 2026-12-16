@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="610" viewBox="0 0 1100 610" role="img" aria-label="LIF-16 architecture: input stage, shared integrate-and-fire datapath, 16 clock-gated neurons, spike arbiter and PEEK path">
+  <defs>
+    <style>
+      .t  { font-family: Inter, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #E6EDF3; }
+      .m  { font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace; fill: #E6EDF3; }
+      .h  { font-size: 15px; font-weight: 700; }
+      .s  { font-size: 12px; fill: #9DA7B3; }
+      .b  { font-size: 12.5px; }
+      .p  { font-size: 12px; }
+      .tag { font-size: 10.5px; font-weight: 600; }
+      .box { fill: #161B22; stroke: #30363D; stroke-width: 1.5; }
+      .sub { fill: #0D1117; stroke: #30363D; stroke-width: 1; }
+      .wire { stroke: #9DA7B3; stroke-width: 1.6; fill: none; }
+      .data { stroke: #22D3EE; stroke-width: 1.8; fill: none; }
+      .spk  { stroke: #F472B6; stroke-width: 1.8; fill: none; }
+      .clk  { stroke: #FBBF24; stroke-width: 1.8; fill: none; }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#9DA7B3"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#22D3EE"/>
+    </marker>
+    <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#F472B6"/>
+    </marker>
+    <marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#FBBF24"/>
+    </marker>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="g"/>
+      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1100" height="610" fill="#0D1117"/>
+
+  <!-- header -->
+  <text class="t" x="24" y="38" style="font-size:20px;font-weight:800">LIF-16 architecture</text>
+  <text class="t s" x="24" y="60">Address events in, address events out · one event per clock · every neuron behind its own clock gate</text>
+
+  <!-- ================= input pins ================= -->
+  <g class="m p" text-anchor="end">
+    <text x="162" y="126">EV_ADDR  ui[3:0]</text>
+    <text x="162" y="156">EV_WEIGHT ui[7:4]</text>
+    <text x="162" y="196">IN_VALID</text>
+    <text x="162" y="226">TICK</text>
+    <text x="162" y="256">CFG_WE, CFG_ADDR</text>
+    <text x="162" y="286">PEEK</text>
+    <text x="162" y="316">OUT_READY</text>
+    <text x="162" y="356">rst_n</text>
+  </g>
+  <g class="wire" marker-end="url(#a)">
+    <line x1="166" y1="122" x2="179" y2="122"/>
+    <line x1="166" y1="152" x2="179" y2="152"/>
+    <line x1="166" y1="192" x2="179" y2="192"/>
+    <line x1="166" y1="222" x2="179" y2="222"/>
+    <line x1="166" y1="252" x2="179" y2="252"/>
+    <line x1="166" y1="282" x2="179" y2="282"/>
+    <line x1="166" y1="312" x2="179" y2="312"/>
+    <line x1="166" y1="352" x2="179" y2="352"/>
+  </g>
+
+  <!-- ================= input stage ================= -->
+  <rect class="box" x="180" y="90" width="200" height="440" rx="10"/>
+  <text class="t h" x="194" y="114">Input stage</text>
+  <rect x="300" y="101" width="66" height="18" rx="9" fill="#0F2A1F" stroke="#3FB950" stroke-width="1"/>
+  <text class="t tag" x="333" y="114" text-anchor="middle" style="fill:#3FB950">always on</text>
+
+  <rect class="sub" x="194" y="130" width="172" height="48" rx="6"/>
+  <text class="t b" x="204" y="150">Input register</text>
+  <text class="t s" x="204" y="168">Edge 0, every clock</text>
+
+  <rect class="sub" x="194" y="188" width="172" height="48" rx="6"/>
+  <text class="t b" x="204" y="208">Slow-mode synchroniser</text>
+  <text class="t s" x="204" y="226">2 flops + edge detect</text>
+
+  <rect class="sub" x="194" y="246" width="172" height="48" rx="6"/>
+  <text class="t b" x="204" y="266">Command decode</text>
+  <text class="t s" x="204" y="284">event · tick · write · take</text>
+
+  <rect class="sub" x="194" y="304" width="172" height="62" rx="6" style="stroke:#A78BFA"/>
+  <text class="t b" x="204" y="324">Config registers</text>
+  <text class="m s" x="204" y="341">THRESH  θ = 64</text>
+  <text class="m s" x="204" y="357">LEAK_REFR L, R · CTRL</text>
+
+  <rect class="sub" x="194" y="376" width="172" height="36" rx="6"/>
+  <text class="t b" x="204" y="399">CLEAR pulse · reset sync</text>
+
+  <text class="t s" x="194" y="440">FAST = 1  strobes are levels:</text>
+  <text class="t s" x="194" y="456">  one event per clock</text>
+  <text class="t s" x="194" y="480">FAST = 0  (reset default):</text>
+  <text class="t s" x="194" y="496">  one action per rising edge,</text>
+  <text class="t s" x="194" y="512">  safe for a microcontroller</text>
+
+  <!-- input stage -> shared datapath / neurons -->
+  <line class="wire" x1="380" y1="162" x2="449" y2="162" marker-end="url(#a)"/>
+  <text class="m s" x="414" y="154" text-anchor="middle">w, θ</text>
+  <line class="wire" x1="380" y1="316" x2="449" y2="316" marker-end="url(#a)"/>
+  <text class="m s" x="415" y="294" text-anchor="middle" style="font-size:11px">event</text>
+  <text class="m s" x="415" y="308" text-anchor="middle" style="font-size:11px">tick, L, R</text>
+  <line class="wire" x1="380" y1="400" x2="449" y2="400" marker-end="url(#a)"/>
+  <text class="m s" x="414" y="392" text-anchor="middle">CLEAR</text>
+
+  <!-- ================= shared integrate & fire ================= -->
+  <rect class="box" x="450" y="90" width="300" height="122" rx="10" style="stroke:#22D3EE"/>
+  <text class="t h" x="464" y="114">Integrate &amp; fire</text>
+  <rect x="604" y="101" width="132" height="18" rx="9" fill="#0B2530" stroke="#22D3EE" stroke-width="1"/>
+  <text class="t tag" x="670" y="114" text-anchor="middle" style="fill:#22D3EE">shared: 1 event / clock</text>
+
+  <rect class="sub" x="464" y="128" width="96" height="50" rx="6"/>
+  <text class="t b" x="512" y="149" text-anchor="middle">V1 of the</text>
+  <text class="t b" x="512" y="166" text-anchor="middle">addressed N</text>
+  <line class="data" x1="560" y1="153" x2="583" y2="153" marker-end="url(#ac)"/>
+  <rect class="sub" x="584" y="128" width="76" height="50" rx="6"/>
+  <text class="m b" x="622" y="149" text-anchor="middle">+ w</text>
+  <text class="t s" x="622" y="166" text-anchor="middle">sat 0..255</text>
+  <line class="data" x1="660" y1="153" x2="675" y2="153" marker-end="url(#ac)"/>
+  <rect class="sub" x="676" y="128" width="60" height="50" rx="6"/>
+  <text class="m b" x="706" y="158" text-anchor="middle">≥ θ ?</text>
+  <text class="t s" x="464" y="200">V2 and fire go back to the addressed neuron</text>
+
+  <!-- datapath <-> neurons -->
+  <line class="data" x1="560" y1="240" x2="560" y2="213" marker-end="url(#ac)"/>
+  <text class="m s" x="552" y="232" text-anchor="end">V1</text>
+  <line class="data" x1="640" y1="213" x2="640" y2="239" marker-end="url(#ac)"/>
+  <text class="m s" x="648" y="232">V2, fire</text>
+
+  <!-- ================= neuron array ================= -->
+  <rect class="box" x="450" y="240" width="300" height="290" rx="10"/>
+  <text class="t h" x="464" y="264">16 neurons</text>
+  <rect x="574" y="253" width="162" height="18" rx="9" fill="#2A2108" stroke="#FBBF24" stroke-width="1"/>
+  <text class="t tag" x="655" y="266" text-anchor="middle" style="fill:#FBBF24">own clock gate each</text>
+
+  <!-- tiles: x 470 538 606 674, y 284 338 392 446; active: N2, N5, N11 -->
+  <g>
+    <!-- row 0 -->
+    <rect class="sub" x="470" y="284" width="56" height="44" rx="6"/>
+    <text class="m s" x="477" y="300">N0</text><rect x="477" y="314" width="8" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="538" y="284" width="56" height="44" rx="6"/>
+    <text class="m s" x="545" y="300">N1</text><rect x="545" y="314" width="20" height="6" rx="1" fill="#30363D"/>
+    <rect x="606" y="284" width="56" height="44" rx="6" fill="#0B2530" stroke="#22D3EE" stroke-width="1.6" filter="url(#glow)"/>
+    <text class="m s" x="613" y="300" style="fill:#E6EDF3">N2</text><rect x="613" y="314" width="34" height="6" rx="1" fill="#22D3EE"/>
+    <circle cx="652" cy="296" r="4" fill="#FBBF24"/>
+    <rect class="sub" x="674" y="284" width="56" height="44" rx="6"/>
+    <text class="m s" x="681" y="300">N3</text><rect x="681" y="314" width="4" height="6" rx="1" fill="#30363D"/>
+    <!-- row 1 -->
+    <rect class="sub" x="470" y="338" width="56" height="44" rx="6"/>
+    <text class="m s" x="477" y="354">N4</text><rect x="477" y="368" width="14" height="6" rx="1" fill="#30363D"/>
+    <rect x="538" y="338" width="56" height="44" rx="6" fill="#0B2530" stroke="#22D3EE" stroke-width="1.6" filter="url(#glow)"/>
+    <text class="m s" x="545" y="354" style="fill:#E6EDF3">N5</text><rect x="545" y="368" width="22" height="6" rx="1" fill="#22D3EE"/>
+    <circle cx="584" cy="350" r="4" fill="#FBBF24"/>
+    <rect class="sub" x="606" y="338" width="56" height="44" rx="6"/>
+    <text class="m s" x="613" y="354">N6</text><rect x="613" y="368" width="26" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="674" y="338" width="56" height="44" rx="6"/>
+    <text class="m s" x="681" y="354">N7</text><rect x="681" y="368" width="10" height="6" rx="1" fill="#30363D"/>
+    <!-- row 2 -->
+    <rect class="sub" x="470" y="392" width="56" height="44" rx="6"/>
+    <text class="m s" x="477" y="408">N8</text><rect x="477" y="422" width="18" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="538" y="392" width="56" height="44" rx="6"/>
+    <text class="m s" x="545" y="408">N9</text><rect x="545" y="422" width="6" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="606" y="392" width="56" height="44" rx="6"/>
+    <text class="m s" x="613" y="408">N10</text><rect x="613" y="422" width="30" height="6" rx="1" fill="#30363D"/>
+    <rect x="674" y="392" width="56" height="44" rx="6" fill="#0B2530" stroke="#22D3EE" stroke-width="1.6" filter="url(#glow)"/>
+    <text class="m s" x="681" y="408" style="fill:#E6EDF3">N11</text><rect x="681" y="422" width="40" height="6" rx="1" fill="#F472B6"/>
+    <circle cx="720" cy="404" r="4" fill="#FBBF24"/>
+    <!-- row 3 -->
+    <rect class="sub" x="470" y="446" width="56" height="44" rx="6"/>
+    <text class="m s" x="477" y="462">N12</text><rect x="477" y="476" width="12" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="538" y="446" width="56" height="44" rx="6"/>
+    <text class="m s" x="545" y="462">N13</text><rect x="545" y="476" width="24" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="606" y="446" width="56" height="44" rx="6"/>
+    <text class="m s" x="613" y="462">N14</text><rect x="613" y="476" width="2" height="6" rx="1" fill="#30363D"/>
+    <rect class="sub" x="674" y="446" width="56" height="44" rx="6"/>
+    <text class="m s" x="681" y="462">N15</text><rect x="681" y="476" width="16" height="6" rx="1" fill="#30363D"/>
+  </g>
+  <circle cx="474" cy="512" r="4" fill="#FBBF24"/>
+  <text class="t s" x="484" y="516">clock running this cycle</text>
+  <rect x="640" y="507" width="14" height="10" rx="2" class="sub"/>
+  <text class="t s" x="660" y="516">gated off</text>
+
+  <!-- neurons -> arbiter, PEEK -->
+  <line class="spk" x1="750" y1="316" x2="799" y2="316" marker-end="url(#am)"/>
+  <text class="m s" x="775" y="308" text-anchor="middle" style="fill:#F472B6">spike</text>
+  <line class="wire" x1="750" y1="496" x2="799" y2="496" marker-end="url(#a)"/>
+  <text class="m s" x="775" y="488" text-anchor="middle">V</text>
+
+  <!-- ================= arbiter ================= -->
+  <rect class="box" x="800" y="240" width="170" height="200" rx="10" style="stroke:#F472B6"/>
+  <text class="t h" x="814" y="264">Spike arbiter</text>
+  <rect class="sub" x="814" y="278" width="142" height="40" rx="6"/>
+  <text class="t b" x="824" y="296">16 pending flags</text>
+  <text class="t s" x="824" y="311">set wins over clear</text>
+  <rect class="sub" x="814" y="326" width="142" height="40" rx="6"/>
+  <text class="t b" x="824" y="344">Round-robin pick</text>
+  <text class="t s" x="824" y="359">after the last one sent</text>
+  <rect class="sub" x="814" y="374" width="142" height="40" rx="6"/>
+  <text class="t b" x="824" y="392">Output register</text>
+  <text class="t s" x="824" y="407">valid / ready, 1 per clock</text>
+  <text class="t s" x="814" y="432">always on</text>
+
+  <!-- ================= PEEK ================= -->
+  <rect class="box" x="800" y="460" width="170" height="70" rx="10"/>
+  <text class="t h" x="814" y="484">PEEK</text>
+  <text class="t s" x="814" y="503">V of neuron ui[3:0] on</text>
+  <text class="t s" x="814" y="519">uo_out, one clock later</text>
+
+  <!-- ================= output pins ================= -->
+  <g class="wire" marker-end="url(#a)">
+    <line x1="970" y1="296" x2="984" y2="296"/>
+    <line x1="970" y1="326" x2="984" y2="326"/>
+    <line x1="970" y1="356" x2="984" y2="356"/>
+    <line x1="970" y1="386" x2="984" y2="386"/>
+    <line x1="970" y1="416" x2="984" y2="416"/>
+    <line x1="970" y1="496" x2="984" y2="496"/>
+  </g>
+  <g class="m p">
+    <text x="988" y="300">OUT_ADDR</text>
+    <text x="988" y="330">OUT_VALID</text>
+    <text x="988" y="360">DROP</text>
+    <text x="988" y="390">OVERFLOW</text>
+    <text x="988" y="420">ACTIVE</text>
+    <text x="988" y="500">uo_out = V</text>
+  </g>
+  <text class="t s" x="988" y="272">uo[7:0]</text>
+
+  <!-- ================= clock ================= -->
+  <line class="clk" x1="120" y1="578" x2="885" y2="578"/>
+  <text class="m p" x="24" y="582" style="fill:#FBBF24">clk 50 MHz</text>
+  <line class="clk" x1="280" y1="578" x2="280" y2="531" marker-end="url(#ay)"/>
+  <line class="clk" x1="885" y1="578" x2="885" y2="531" marker-end="url(#ay)"/>
+  <line class="clk" x1="600" y1="578" x2="600" y2="531" stroke-dasharray="5 4" marker-end="url(#ay)"/>
+  <text class="t s" x="610" y="566" style="fill:#FBBF24">only through 16 × sky130_fd_sc_hd__dlclkp</text>
+</svg>
