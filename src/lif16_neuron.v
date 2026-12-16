@@ -14,9 +14,10 @@
  *   refractory r' = spike ? R : (tick & r > 0) ? r - 1 : r
  * where hit is an accepted input event for this neuron while r = 0.
  *
- * At most one event arrives per clock, so the integrate-and-fire step is
- * computed once for the addressed neuron (in project.v) and comes back here as
- * v2 and fire. The leak is per neuron, since a tick reaches all sixteen.
+ * At most one event arrives per clock, so the leak-integrate-fire step of the
+ * addressed neuron is computed once (in project.v) and comes back here as v2
+ * and fire. Every neuron still computes its own leak, since a tick reaches all
+ * sixteen.
  */
 
 `default_nettype none
@@ -30,10 +31,9 @@ module lif16_neuron (
     input  wire       tick,     // timestep: leak and refractory count-down
     input  wire [3:0] leak,     // L, subtracted on each tick
     input  wire [1:0] refr,     // R, refractory ticks after a spike
-    input  wire [7:0] v2,       // integrate result for the addressed neuron: clamp(V1 + w)
+    input  wire [7:0] v2,       // leak-and-integrate result for the addressed neuron
     input  wire       fire,     // v2 >= theta
     output wire [7:0] v,        // membrane potential V
-    output wire [7:0] v1,       // V after this clock's leak
     output wire       spike,    // the neuron fires at the next clock edge
     output wire       drop,     // the event for this neuron is dropped (refractory)
     output wire       work      // the neuron changes state at the next clock edge
@@ -65,9 +65,9 @@ module lif16_neuron (
 
   // Leak first: V1 = max(V - L, 0) on a tick.
   wire [8:0] v_sub = {1'b0, v_q} - {5'b0, leak};
-  assign v1 = tick ? (v_sub[8] ? 8'd0 : v_sub[7:0]) : v_q;
+  wire [7:0] v1 = tick ? (v_sub[8] ? 8'd0 : v_sub[7:0]) : v_q;
 
-  // Then integrate and fire (shared datapath, see project.v).
+  // The addressed neuron takes V2 and fire from the shared datapath (project.v).
   assign spike = hit & fire;
 
   wire [7:0] v_next = spike ? 8'd0 : (hit ? v2 : v1);
