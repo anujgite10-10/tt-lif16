@@ -14,37 +14,35 @@
  *   refractory r' = spike ? R : (tick & r > 0) ? r - 1 : r
  * where hit is an accepted input event for this neuron while r = 0.
  *
- * At most one event arrives per clock, so the integrate-and-fire step is
- * computed once for the addressed neuron (in project.v) and comes back here as
- * v2 and fire. The leak is per neuron, since a tick reaches all sixteen.
+ * At most one event arrives per clock, so integrate and fire are computed once,
+ * for the addressed neuron, in project.v. They come back here already resolved:
+ * vw is the V that the event leaves behind (0 if the neuron fires, else V2) and
+ * rw the r (R if it fires, else 0), so the neuron only chooses between them and
+ * its own leak with hit, which is known early in the clock. The leak itself is
+ * per neuron, since a tick reaches all sixteen.
  */
 
 `default_nettype none
 
 module lif16_neuron (
-    input  wire       clk,      // main clock; reaches V and r only through the gate
-    input  wire       rst,      // synchronous reset (forces the gate open)
-    input  wire       clear,    // CLEAR pulse (forces the gate open)
-    input  wire       gate_en,  // CTRL.GATE_EN; 0 keeps the gate open on every clock
-    input  wire       sel,      // the accepted input event this clock is for this neuron
-    input  wire       tick,     // timestep: leak and refractory count-down
-    input  wire [3:0] leak,     // L, subtracted on each tick
-    input  wire [1:0] refr,     // R, refractory ticks after a spike
-    input  wire [7:0] v2,       // integrate result for the addressed neuron: clamp(V1 + w)
-    input  wire       fire,     // v2 >= theta
-    output wire [7:0] v,        // membrane potential V
-    output wire [7:0] v1,       // V after this clock's leak
-    output wire       spike,    // the neuron fires at the next clock edge
-    output wire       drop,     // the event for this neuron is dropped (refractory)
-    output wire       work      // the neuron changes state at the next clock edge
+    input  wire       clk,         // main clock; reaches V and r only through the gate
+    input  wire       rst,         // synchronous reset (forces the gate open)
+    input  wire       clear,       // CLEAR pulse (forces the gate open)
+    input  wire       gate_en,     // CTRL.GATE_EN; 0 keeps the gate open on every clock
+    input  wire       hit,         // an accepted input event for this neuron (r = 0)
+    input  wire       tick,        // timestep: leak and refractory count-down
+    input  wire [3:0] leak,        // L, subtracted on each tick
+    input  wire [7:0] vw,          // V after this clock's event: spike ? 0 : V2
+    input  wire [1:0] rw,          // r after this clock's event: spike ? R : 0
+    output wire [7:0] v,           // membrane potential V
+    output wire       refractory,  // r > 0: input events to this neuron are dropped
+    output wire       work         // the neuron changes state at the next clock edge
 );
 
   reg [7:0] v_q;
   reg [1:0] r_q;
 
-  wire refractory = |r_q;
-  wire hit        = sel & ~refractory;
-  assign drop     = sel & refractory;
+  assign refractory = |r_q;
 
   // Work for this clock: an accepted event, or a tick that can still lower V
   // or count r down. A neuron at rest (V = 0, r = 0) has no work, so its clock
@@ -63,15 +61,13 @@ module lif16_neuron (
       .gclk(gclk)
   );
 
-  // Leak first: V1 = max(V - L, 0) on a tick.
+  // Leak: V1 = max(V - L, 0) on a tick. A hit never happens while r > 0, and on
+  // a hit the event's result (vw, rw) already includes this clock's leak.
   wire [8:0] v_sub = {1'b0, v_q} - {5'b0, leak};
-  assign v1 = tick ? (v_sub[8] ? 8'd0 : v_sub[7:0]) : v_q;
+  wire [7:0] v1    = tick ? (v_sub[8] ? 8'd0 : v_sub[7:0]) : v_q;
 
-  // Then integrate and fire (shared datapath, see project.v).
-  assign spike = hit & fire;
-
-  wire [7:0] v_next = spike ? 8'd0 : (hit ? v2 : v1);
-  wire [1:0] r_next = spike ? refr : ((tick & refractory) ? r_q - 2'd1 : r_q);
+  wire [7:0] v_next = hit ? vw : v1;
+  wire [1:0] r_next = hit ? rw : ((tick & refractory) ? r_q - 2'd1 : r_q);
 
   always @(posedge gclk) begin
     if (rst | clear) begin

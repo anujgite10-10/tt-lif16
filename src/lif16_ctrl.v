@@ -28,7 +28,7 @@ module lif16_ctrl (
 
     // Command for this clock
     output wire       ev,         // an accepted input event
-    output wire [3:0] ev_addr,    // its target neuron
+    output wire [15:0] ev_sel,    // its target neuron, one-hot (0 when no event)
     output wire [3:0] ev_w,       // its weight, 4-bit two's complement
     output wire       tick,       // one timestep: leak and refractory count-down
     output wire       take,       // the host takes the spike shown on OUT_ADDR
@@ -113,8 +113,16 @@ module lif16_ctrl (
   assign ev        = s_ev   & ~rst;
   assign tick      = s_tick & ~rst;
   assign take      = s_take & ~pk2 & ~rst;
-  assign ev_addr   = cdata[3:0];
   assign ev_w      = cdata[7:4];
+
+  // One-hot target of the event. Both input registers are decoded side by side
+  // and the mode picks one, so the decoder does not wait for the mode mux; the
+  // select reaches the sixteen neurons a few gates after the clock edge.
+  wire [15:0] oh1 = 16'd1 << d1[3:0];
+  wire [15:0] oh2 = 16'd1 << d2[3:0];
+  wire        ev1 = iv1 & ~pk1 & ~rst;
+  wire        ev2 = iv2 & ~iv3 & ~pk2 & ~rst;
+  assign ev_sel = fast ? (oh1 & {16{ev1}}) : (oh2 & {16{ev2}});
   assign peek_show = pk2;
   assign peek_addr = d1[3:0];
 
