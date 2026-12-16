@@ -35,6 +35,11 @@
   "//": "in its instance name (used to colour the layout figures by module)",
   "SYNTH_HIERARCHY_MODE": "deferred_flatten",
 
+  "//": "Keep the slow delay cells (clkdlybuf4s*, dlymetal6s*) out of synthesis and place and route.",
+  "//": "Left in, the resizer uses them as fanout buffers, and on the integrate-and-fire path they",
+  "//": "add about 1 ns each at the slow corner. Hold fixing still has the dlygate4sd* delay cells.",
+  "EXTRA_EXCLUDED_CELLS": ["sky130_fd_sc_hd__clkdlybuf4s*", "sky130_fd_sc_hd__dlymetal6s*"],
+
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
