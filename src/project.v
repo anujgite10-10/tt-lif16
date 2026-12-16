@@ -171,8 +171,8 @@ module tt_um_anujgite10_10_lif16 (
     else if (ev & ~clear) drop_q <= |drop;
   end
 
-  // ACTIVE: at least one neuron has work this clock.
-  wire active = |work;
+  // ACTIVE: at least one neuron has work this clock (never during reset).
+  wire active = ~rst & (|work);
 
   // PEEK: V of the addressed neuron, shown one clock after PEEK and the address
   // are captured.

@@ -110,8 +110,11 @@ module lif16_ctrl (
   wire [7:0] cdata  = fast ? d1  : d2;
   wire [1:0] caddr  = fast ? ca1 : ca2;
 
+  // Reset overrides every register that these strobes feed, so the strobes that
+  // fan out to the neurons and the datapath (tick, ev_sel) are not gated with
+  // it: that keeps the heavily loaded reset net off the integrate-and-fire path.
   assign ev        = s_ev   & ~rst;
-  assign tick      = s_tick & ~rst;
+  assign tick      = s_tick;
   assign take      = s_take & ~pk2 & ~rst;
   assign ev_w      = cdata[7:4];
 
@@ -120,8 +123,8 @@ module lif16_ctrl (
   // select reaches the sixteen neurons a few gates after the clock edge.
   wire [15:0] oh1 = 16'd1 << d1[3:0];
   wire [15:0] oh2 = 16'd1 << d2[3:0];
-  wire        ev1 = iv1 & ~pk1 & ~rst;
-  wire        ev2 = iv2 & ~iv3 & ~pk2 & ~rst;
+  wire        ev1 = iv1 & ~pk1;
+  wire        ev2 = iv2 & ~iv3 & ~pk2;
   assign ev_sel = fast ? (oh1 & {16{ev1}}) : (oh2 & {16{ev2}});
   assign peek_show = pk2;
   assign peek_addr = d1[3:0];
