@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/images/banner.svg" alt="LIF-16: event-driven spiking neuron array" width="100%">
-</p>
+# LIF-16: event-driven spiking neuron array
 
 <p align="center">
   <a href="https://github.com/anujgite10-10/tt-lif16/actions/workflows/test.yaml"><img src="https://github.com/anujgite10-10/tt-lif16/actions/workflows/test.yaml/badge.svg" alt="test"></a>
@@ -80,9 +78,61 @@ chip's on every clock.</sub>
 
 ## 🔭 Architecture
 
-<p align="center">
-  <img src="docs/images/architecture.svg" alt="LIF-16 block diagram" width="100%">
-</p>
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328", "lineColor": "#57606a", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
+flowchart TB
+    PIN_IN["<b>Host to chip</b><br/>ui_in[7:0] · IN_VALID · TICK<br/>CFG_WE · CFG_ADDR · PEEK · OUT_READY"]
+
+    subgraph IN["Input stage · always on"]
+        direction LR
+        REG["Input register<br/>Edge 0, every clock"] --> SYNC["Slow-mode<br/>synchroniser"] --> DEC["Command decode<br/>event · tick · write · take"] --> CONF["Config registers<br/>THRESH · LEAK_REFR · CTRL"]
+    end
+
+    subgraph CORE["16 LIF neurons"]
+        direction TB
+        subgraph PER["per neuron, × 16"]
+            direction LR
+            ICG["Clock gate<br/>sky130_fd_sc_hd__dlclkp"] -->|gated clock| VR[("V 8 b · r 2 b")] --> LEAK["Leak<br/>max(V − L, 0)"]
+        end
+        subgraph SHARED["shared: one event per clock"]
+            direction LR
+            SEL["V1 of the<br/>addressed neuron"] --> ADD["+ w, saturate<br/>0 … 255"] --> CMP{"V2 ≥ θ ?"}
+        end
+        PER -->|V1| SHARED
+        SHARED -.->|"V2, fire"| PER
+    end
+
+    subgraph ARB["Spike arbiter · always on"]
+        direction LR
+        PEND["16 pending flags<br/>set wins over clear"] --> RR["Round-robin pick<br/>after the last one sent"] --> OREG["Output register<br/>valid / ready"]
+    end
+
+    PEEK["PEEK<br/>V of neuron ui_in[3:0]"]
+    PIN_OUT["<b>Chip to host</b><br/>uo_out: OUT_ADDR · OUT_VALID<br/>DROP · OVERFLOW · ACTIVE"]
+
+    PIN_IN --> IN
+    IN -->|"event · tick · w · θ · L · R · clock enables"| CORE
+    CORE -->|spikes| ARB
+    CORE -->|V| PEEK
+    ARB --> PIN_OUT
+    PEEK --> PIN_OUT
+
+    classDef pins fill:#eaeef2,stroke:#57606a,color:#1f2328
+    classDef gate fill:#fff1db,stroke:#b35c00,color:#1f2328
+    classDef spike fill:#fbe7f1,stroke:#a3166f,color:#1f2328
+    classDef data fill:#e3eefa,stroke:#1f4e79,color:#1f2328
+    classDef plain fill:#ffffff,stroke:#57606a,color:#1f2328
+    class PIN_IN,PIN_OUT pins
+    class ICG gate
+    class PEND,RR,OREG spike
+    class SEL,ADD,CMP data
+    class REG,SYNC,DEC,CONF,VR,LEAK,PEEK plain
+    style IN fill:#f6f8fa,stroke:#57606a,color:#1f2328
+    style CORE fill:#fffaf3,stroke:#b35c00,color:#1f2328
+    style PER fill:#ffffff,stroke:#d0a060,color:#1f2328
+    style SHARED fill:#f3f8fd,stroke:#1f4e79,color:#1f2328
+    style ARB fill:#fdf5f9,stroke:#a3166f,color:#1f2328
+```
 
 - **Input stage (always on).** Captures every pin on every clock (Edge 0). In slow mode each strobe
   goes through a two-flop synchroniser and acts once per rising edge; the data bits travel with the
@@ -315,7 +365,7 @@ test/
   Makefile            make / make GATES=yes / make workload / make trace
 docs/
   info.md             Tiny Tapeout datasheet page
-  images/             banner, architecture, simulation figures, chip render
+  images/             simulation figures, chip layout figures, GDS render
 info.yaml             Tiny Tapeout project description and pinout
 ```
 
