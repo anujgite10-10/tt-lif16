@@ -43,8 +43,7 @@ module tt_um_anujgite10_10_lif16 (
   // Input stage and configuration (always on)
   // ---------------------------------------------------------------------------
   wire       rst, ev, tick, take, peek_show, gate_en, clear;
-  wire [3:0] ev_w, peek_addr, leak;
-  wire [15:0] ev_sel;  // one-hot target of the input event this clock
+  wire [3:0] ev_addr, ev_w, peek_addr, leak;
   wire [7:0] theta;
   wire [1:0] refr;
 
@@ -55,7 +54,7 @@ module tt_um_anujgite10_10_lif16 (
       .uio_in   (uio_in[6:0]),
       .rst      (rst),
       .ev       (ev),
-      .ev_sel   (ev_sel),
+      .ev_addr  (ev_addr),
       .ev_w     (ev_w),
       .tick     (tick),
       .take     (take),
@@ -68,10 +67,14 @@ module tt_um_anujgite10_10_lif16 (
       .clear    (clear)
   );
 
+  // One-hot target of the accepted input event.
+  wire [15:0] ev_sel = ev ? (16'd1 << ev_addr) : 16'd0;
+
   // ---------------------------------------------------------------------------
   // Sixteen neurons, each behind its own clock gate
   // ---------------------------------------------------------------------------
-  wire [127:0] v_all;  // V of every neuron
+  wire [127:0] v_all;   // V of every neuron
+  wire [127:0] v1_all;  // V after this clock's leak
   wire [15:0]  spike, drop, work;
   wire [7:0]   v2;
   wire         fire;
@@ -91,6 +94,7 @@ module tt_um_anujgite10_10_lif16 (
           .v2     (v2),
           .fire   (fire),
           .v      (v_all[8*i+:8]),
+          .v1     (v1_all[8*i+:8]),
           .spike  (spike[i]),
           .drop   (drop[i]),
           .work   (work[i])
@@ -102,31 +106,19 @@ module tt_um_anujgite10_10_lif16 (
   // Integrate and fire. At most one event arrives per clock, so this step is
   // computed once, for the addressed neuron, instead of sixteen times.
   // ---------------------------------------------------------------------------
-  reg [7:0] v_sel;  // V of the addressed neuron (one-hot AND-OR select)
+  reg [7:0] v1_sel;  // leaked V of the addressed neuron (one-hot AND-OR select)
   integer k;
   always @* begin
-    v_sel = 8'd0;
-    for (k = 0; k < 16; k = k + 1) v_sel = v_sel | ({8{ev_sel[k]}} & v_all[8*k+:8]);
+    v1_sel = 8'd0;
+    for (k = 0; k < 16; k = k + 1) v1_sel = v1_sel | ({8{ev_sel[k]}} & v1_all[8*k+:8]);
   end
 
-  // Leak, integrate and fire for the addressed neuron, without three carry
-  // chains in a row. With L' = (tick ? L : 0):
-  //   under:  V < L', so the leak floors V1 at 0 and V1 + w = w
-  //   s = V - L' + w           V1 + w when not under; V2 = clamp(s, 0, 255)
-  //   t = V - L' + w - theta   t >= 0 exactly when V2 >= theta (not under)
-  //   u = w - theta            u >= 0 exactly when V2 >= theta (under)
-  // A threshold of 0 fires on every accepted event. s and t are sums of
-  // several operands computed side by side, so fire no longer waits for V2.
-  wire [3:0]        l_eff = tick ? leak : 4'd0;
-  wire              under = (v_sel < {4'd0, l_eff});
-  wire signed [9:0] w10   = {{6{ev_w[3]}}, ev_w};
-  wire signed [9:0] s     = $signed({2'b00, v_sel}) - $signed({6'd0, l_eff}) + w10;
-  wire signed [9:0] t     = $signed({2'b00, v_sel}) - $signed({6'd0, l_eff}) + w10 - $signed({2'b00, theta});
-  wire signed [9:0] u     = w10 - $signed({2'b00, theta});
-
-  assign v2   = under ? (ev_w[3] ? 8'd0 : {4'd0, ev_w})
-                      : (s[9] ? 8'd0 : (s[8] ? 8'd255 : s[7:0]));
-  assign fire = (theta == 8'd0) | (under ? ~u[9] : ~t[9]);
+  // V2 = clamp(V1 + w, 0, 255). w is sign-extended to 9 bits; bit 8 of the
+  // 9-bit sum flags a result outside 0..255, and the sign of w says which end it
+  // left from, so the saturation is exact.
+  wire [8:0] v_add = {1'b0, v1_sel} + {{5{ev_w[3]}}, ev_w};
+  assign v2   = v_add[8] ? (ev_w[3] ? 8'd0 : 8'd255) : v_add[7:0];
+  assign fire = (v2 >= theta);
 
   // ---------------------------------------------------------------------------
   // Spike arbiter (always on)
@@ -156,8 +148,8 @@ module tt_um_anujgite10_10_lif16 (
     else if (ev & ~clear) drop_q <= |drop;
   end
 
-  // ACTIVE: at least one neuron has work this clock (none during reset).
-  wire active = (|work) & ~rst;
+  // ACTIVE: at least one neuron has work this clock.
+  wire active = |work;
 
   // PEEK: V of the addressed neuron, shown one clock after PEEK and the address
   // are captured.
@@ -167,6 +159,6 @@ module tt_um_anujgite10_10_lif16 (
   assign uo_out = peek_show ? v_peek : {active, overflow, drop_q, out_valid, out_addr};
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, uio_in[7], t[8:0], u[8:0], 1'b0};  // only the sign bits of t and u are needed
+  wire _unused = &{ena, uio_in[7], 1'b0};
 
 endmodule
