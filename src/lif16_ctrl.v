@@ -28,7 +28,7 @@ module lif16_ctrl (
 
     // Command for this clock
     output wire       ev,         // an accepted input event
-    output wire [3:0] ev_addr,    // its target neuron
+    output wire [15:0] ev_sel,    // its target neuron, one-hot (no reset gating)
     output wire [3:0] ev_w,       // its weight, 4-bit two's complement
     output wire       tick,       // one timestep: leak and refractory count-down
     output wire       take,       // the host takes the spike shown on OUT_ADDR
@@ -55,11 +55,13 @@ module lif16_ctrl (
   // Edge 0: the input register captures every pin on every clock.
   // ---------------------------------------------------------------------------
   reg [7:0] d1;
+  reg [15:0] oh1;  // EV_ADDR decoded to one-hot on the way in, off the critical path
   reg [1:0] ca1;
   reg       iv1, rd1, we1, tk1, pk1;
 
   always @(posedge clk) begin
     d1  <= ui_in;
+    oh1 <= 16'd1 << ui_in[3:0];
     iv1 <= uio_in[0];
     rd1 <= uio_in[1];
     we1 <= uio_in[2];
@@ -75,12 +77,14 @@ module lif16_ctrl (
   // seen high, even if the host changes ui_in right after the strobe falls.
   // ---------------------------------------------------------------------------
   reg [7:0] d2;
+  reg [15:0] oh2;
   reg [1:0] ca2;
   reg       iv2, rd2, we2, tk2, pk2;
   reg       iv3, rd3, we3, tk3;
 
   always @(posedge clk) begin
     d2  <= d1;
+    oh2 <= oh1;
     ca2 <= ca1;
     iv2 <= iv1;
     rd2 <= rd1;
@@ -113,7 +117,9 @@ module lif16_ctrl (
   assign ev        = s_ev   & ~rst;
   assign tick      = s_tick & ~rst;
   assign take      = s_take & ~pk2 & ~rst;
-  assign ev_addr   = cdata[3:0];
+  // One-hot event target. Reset does not gate it: every state that a spike or a
+  // hit would change is held in reset anyway, and ACTIVE masks it in project.v.
+  assign ev_sel    = fast ? ({16{iv1 & ~pk1}} & oh1) : ({16{iv2 & ~iv3 & ~pk2}} & oh2);
   assign ev_w      = cdata[7:4];
   assign peek_show = pk2;
   assign peek_addr = d1[3:0];
