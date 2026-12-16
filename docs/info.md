@@ -32,8 +32,9 @@ follow input events only. With a linear leak an idle neuron always returns to V 
 clock stops.
 
 **Datapath.** One event arrives per clock at most, so the integrate-and-fire step (select the
-addressed neuron's leaked V, add w with saturation, compare with theta) is computed once and shared.
-The leak is computed in every neuron, since a tick reaches all sixteen.
+addressed neuron's V, apply the leak and w with saturation, compare with theta) is computed once and
+shared; the neuron that the event hits takes the result. The leak is also computed in every neuron,
+since a tick reaches all sixteen.
 
 **Clock gating.** Each neuron's V and r registers are clocked by a `sky130_fd_sc_hd__dlclkp`
 integrated clock gate, enabled only for an accepted event, a tick that can still lower V or count r

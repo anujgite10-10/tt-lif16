@@ -96,10 +96,10 @@ flowchart TB
         end
         subgraph SHARED["shared: one event per clock"]
             direction LR
-            SEL["V1 of the<br/>addressed neuron"] --> ADD["+ w, saturate<br/>0 … 255"] --> CMP{"V2 ≥ θ ?"}
+            SEL["V of the<br/>addressed neuron"] --> ADD["− L on a tick, + w<br/>saturate 0 … 255"] --> CMP{"V2 ≥ θ ?"}
         end
-        PER -->|V1| SHARED
-        SHARED -.->|"V2, fire"| PER
+        PER -->|"V, r > 0"| SHARED
+        SHARED -.->|"V′, r′ as data"| PER
     end
 
     subgraph ARB["Spike arbiter · always on"]
@@ -138,9 +138,11 @@ flowchart TB
   goes through a two-flop synchroniser and acts once per rising edge; the data bits travel with the
   strobe, so an action always uses the data that was on the pins when its strobe was first seen.
   Holds the configuration registers and makes the one-clock CLEAR pulse.
-- **Integrate and fire (shared).** At most one event arrives per clock, so the add-saturate-compare
+- **Integrate and fire (shared).** At most one event arrives per clock, so the leak-add-saturate-compare
   step is built once for the addressed neuron instead of sixteen times. In Yosys this cut the cell
-  area by 26 %, from 21,167 µm² to 15,634 µm², and it is what lets the design fit 1x2 tiles.
+  area by 26 %, from 21,167 µm² to 15,634 µm², and it is what lets the design fit 1x2 tiles. The
+  result goes back to the neurons as data (the V and r the event leaves behind), and each neuron
+  takes it only if the event hit it.
 - **16 neurons.** Each holds V (8 bits) and r (2 bits) behind its own `sky130_fd_sc_hd__dlclkp`
   integrated clock gate, plus its own leak subtractor, since a tick reaches all of them at once.
 - **Spike arbiter (always on).** A spike sets its neuron's pending flag; the arbiter moves one pending
@@ -368,8 +370,13 @@ gating, so it is not used here.)
 
 Where the implementation makes a choice the spec leaves open, or where a spec test had to be adapted:
 
-- **Shared integrate-and-fire.** The add, saturate and compare are computed once per clock for the
-  addressed neuron. Behaviour is identical; area drops 26 %.
+- **Shared integrate-and-fire, built for timing.** The leak, add, saturate and compare are computed
+  once per clock for the addressed neuron. Everything that does not depend on V (w − L and
+  w − L − θ) is ready early in the clock, so once V is selected one add gives V2 and a second add,
+  in parallel, gives the spike decision: since θ ≤ 255, V2 ≥ θ exactly when θ = 0 or V1 + w ≥ θ,
+  with no need to saturate first. The spike decision then travels as data, not as the select of
+  160 multiplexers. Behaviour is identical to computing it per neuron (tests 1–15 compare every V
+  and r with the reference model on every clock); area drops 26 %.
 - **V never rests at 255.** Since θ ≤ 255, a V that saturates at 255 always meets θ and fires. Test 3
   therefore checks upper saturation through the spike (a wrap would not fire) and checks V = 254
   just below θ = 255.
