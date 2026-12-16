@@ -36,41 +36,6 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
 
-      # The routed design behind the README's layout figures: final DEF, metrics and the
-      # post-route timing and power summaries, on their own branch so main stays small
-      # (layout-data for main, layout-data-<branch> for any other branch)
-      - name: Publish layout data
-        shell: bash
-        run: |
-          BRANCH=layout-data
-          [ "$GITHUB_REF_NAME" = "main" ] || BRANCH="layout-data-${GITHUB_REF_NAME//\//-}"
-          OUT=$(mktemp -d)
-          cp runs/wokwi/final/def/*.def "$OUT/" && gzip -9 "$OUT"/*.def
-          cp runs/wokwi/final/metrics.csv runs/wokwi/final/metrics.json "$OUT/" 2>/dev/null || true
-          for d in runs/wokwi/*-openroad-stapostpnr; do
-            [ -d "$d" ] || continue
-            mkdir -p "$OUT/sta"
-            cp "$d/summary.rpt" "$OUT/sta/" 2>/dev/null || true
-            for c in "$d"/*/; do
-              cn=$(basename "$c")
-              [ -f "$c/power.rpt" ] && cp "$c/power.rpt" "$OUT/sta/power_$cn.rpt"
-              # full timing reports (worst paths) for the typical and slow corners
-              case "$cn" in
-                nom_tt_025C_1v80|nom_ss_100C_1v60|max_ss_100C_1v60)
-                  mkdir -p "$OUT/sta/$cn"
-                  cp "$c"*.rpt "$OUT/sta/$cn/" 2>/dev/null || true
-                  gzip -9 "$OUT/sta/$cn"/*.rpt 2>/dev/null || true ;;
-              esac
-            done
-          done
-          cd "$OUT"
-          git init -q -b layout-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Layout data for ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH"
-
   precheck:
     needs: gds
     runs-on: ubuntu-26.04
