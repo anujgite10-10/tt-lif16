@@ -42,10 +42,11 @@ module tt_um_anujgite10_10_lif16 (
   // ---------------------------------------------------------------------------
   // Input stage and configuration (always on)
   // ---------------------------------------------------------------------------
-  wire       rst, ev, tick, take, peek_show, gate_en, clear;
-  wire [3:0] ev_addr, ev_w, peek_addr, leak;
-  wire [7:0] theta;
-  wire [1:0] refr;
+  wire        rst, ev, tick, take, peek_show, gate_en, clear;
+  wire [15:0] ev_sel;  // one-hot target of the accepted input event, 0 when none
+  wire [3:0]  ev_w, peek_addr, leak;
+  wire [7:0]  theta;
+  wire [1:0]  refr;
 
   lif16_ctrl u_ctrl (
       .clk      (clk),
@@ -54,7 +55,7 @@ module tt_um_anujgite10_10_lif16 (
       .uio_in   (uio_in[6:0]),
       .rst      (rst),
       .ev       (ev),
-      .ev_addr  (ev_addr),
+      .ev_sel   (ev_sel),
       .ev_w     (ev_w),
       .tick     (tick),
       .take     (take),
@@ -67,58 +68,79 @@ module tt_um_anujgite10_10_lif16 (
       .clear    (clear)
   );
 
-  // One-hot target of the accepted input event.
-  wire [15:0] ev_sel = ev ? (16'd1 << ev_addr) : 16'd0;
-
   // ---------------------------------------------------------------------------
   // Sixteen neurons, each behind its own clock gate
   // ---------------------------------------------------------------------------
-  wire [127:0] v_all;   // V of every neuron
-  wire [127:0] v1_all;  // V after this clock's leak
-  wire [15:0]  spike, drop, work;
-  wire [7:0]   v2;
-  wire         fire;
+  wire [127:0] v_all;       // V of every neuron
+  wire [15:0]  refractory;  // r > 0, per neuron
+  wire [15:0]  work;
+  wire [7:0]   vw;          // V that the event leaves behind
+  wire [1:0]   rw;          // r that the event leaves behind
+
+  // An event hits its neuron unless that neuron is refractory; then it is dropped.
+  wire [15:0] hit  = ev_sel & ~refractory;
+  wire [15:0] drop = ev_sel & refractory;
 
   genvar i;
   generate
     for (i = 0; i < 16; i = i + 1) begin : g_neuron
       lif16_neuron u_neuron (
-          .clk    (clk),
-          .rst    (rst),
-          .clear  (clear),
-          .gate_en(gate_en),
-          .sel    (ev_sel[i]),
-          .tick   (tick),
-          .leak   (leak),
-          .refr   (refr),
-          .v2     (v2),
-          .fire   (fire),
-          .v      (v_all[8*i+:8]),
-          .v1     (v1_all[8*i+:8]),
-          .spike  (spike[i]),
-          .drop   (drop[i]),
-          .work   (work[i])
+          .clk       (clk),
+          .rst       (rst),
+          .clear     (clear),
+          .gate_en   (gate_en),
+          .hit       (hit[i]),
+          .tick      (tick),
+          .leak      (leak),
+          .vw        (vw),
+          .rw        (rw),
+          .v         (v_all[8*i+:8]),
+          .refractory(refractory[i]),
+          .work      (work[i])
       );
     end
   endgenerate
 
   // ---------------------------------------------------------------------------
   // Integrate and fire. At most one event arrives per clock, so this step is
-  // computed once, for the addressed neuron, instead of sixteen times.
+  // computed once, for the addressed neuron, instead of sixteen times:
+  //   V1 = tick ? max(V - L, 0) : V,  V2 = clamp(V1 + w, 0, 255),  fire = V2 >= theta
+  // Everything that does not depend on V is prepared early in the clock, so
+  // that once V has been selected, one add gives V2 and, in parallel, one add
+  // gives fire: since theta <= 255, V2 >= theta exactly when theta = 0 or
+  // V1 + w >= theta, without saturating first. All sums below are 10-bit two's
+  // complement; every value they hold lies within -512 .. 511.
   // ---------------------------------------------------------------------------
-  reg [7:0] v1_sel;  // leaked V of the addressed neuron (one-hot AND-OR select)
+  reg [7:0] v_sel;  // V of the addressed neuron (one-hot AND-OR select, 0 if none)
   integer k;
   always @* begin
-    v1_sel = 8'd0;
-    for (k = 0; k < 16; k = k + 1) v1_sel = v1_sel | ({8{ev_sel[k]}} & v1_all[8*k+:8]);
+    v_sel = 8'd0;
+    for (k = 0; k < 16; k = k + 1) v_sel = v_sel | ({8{ev_sel[k]}} & v_all[8*k+:8]);
   end
 
-  // V2 = clamp(V1 + w, 0, 255). w is sign-extended to 9 bits; bit 8 of the
-  // 9-bit sum flags a result outside 0..255, and the sign of w says which end it
-  // left from, so the saturation is exact.
-  wire [8:0] v_add = {1'b0, v1_sel} + {{5{ev_w[3]}}, ev_w};
-  assign v2   = v_add[8] ? (ev_w[3] ? 8'd0 : 8'd255) : v_add[7:0];
-  assign fire = (v2 >= theta);
+  // Independent of V
+  wire [3:0] l_eff   = tick ? leak : 4'd0;             // leak this clock
+  wire [9:0] w_x     = {{6{ev_w[3]}}, ev_w};           // w, sign-extended
+  wire [9:0] wl      = w_x - {6'd0, l_eff};            // w - L          (-23 .. 7)
+  wire [9:0] wlt     = wl - {2'd0, theta};             // w - L - theta  (-278 .. 7)
+  wire       th0     = (theta == 8'd0);
+  wire [7:0] v2_lo   = ev_w[3] ? 8'd0 : {4'd0, ev_w};  // V2 when V1 = 0: clamp(w)
+  wire       fire_lo = th0 | (~ev_w[3] & ({4'd0, ev_w} >= theta));  // fire when V1 = 0
+
+  // Dependent on V
+  wire       to_zero = (v_sel < {4'd0, l_eff});       // the leak takes V to 0: V1 = 0
+  wire [9:0] s       = {2'd0, v_sel} + wl;             // V1 + w when V >= L   (-8 .. 262)
+  /* verilator lint_off UNUSEDSIGNAL */
+  wire [9:0] t       = {2'd0, v_sel} + wlt;            // V1 + w - theta: only its sign is used
+  /* verilator lint_on UNUSEDSIGNAL */
+  wire [7:0] v2_hi   = s[9] ? 8'd0 : (s[8] ? 8'd255 : s[7:0]);
+  wire [7:0] v2      = to_zero ? v2_lo : v2_hi;
+  wire       fire    = to_zero ? fire_lo : (th0 | ~t[9]);
+
+  // The event's result goes back to the neurons as data; each neuron selects it
+  // with its own hit, so fire does not have to fan out to every V and r flop.
+  assign vw = fire ? 8'd0 : v2;
+  assign rw = fire ? refr : 2'd0;
 
   // ---------------------------------------------------------------------------
   // Spike arbiter (always on)
@@ -130,7 +152,8 @@ module tt_um_anujgite10_10_lif16 (
       .clk      (clk),
       .rst      (rst),
       .clear    (clear),
-      .spike    (spike),
+      .hit      (hit),
+      .fire     (fire),
       .take     (take),
       .out_valid(out_valid),
       .out_addr (out_addr),

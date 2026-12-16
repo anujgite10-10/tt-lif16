@@ -20,7 +20,8 @@ module lif16_arbiter (
     input  wire        clk,
     input  wire        rst,
     input  wire        clear,
-    input  wire [15:0] spike,      // neurons firing at this clock edge
+    input  wire [15:0] hit,        // the neuron that this clock's event reaches (one-hot or 0)
+    input  wire        fire,       // ... and it fires: spike = hit & fire
     input  wire        take,       // host handshake this clock
     output reg         out_valid,
     output reg  [3:0]  out_addr,
@@ -28,6 +29,11 @@ module lif16_arbiter (
 );
 
   reg [15:0] pend;
+
+  // Neurons firing at this clock edge. fire is the last signal of the clock to
+  // settle, so it is applied last: OVERFLOW is fire AND (the hit neuron is still
+  // pending), not an OR over sixteen spikes.
+  wire [15:0] spike = hit & {16{fire}};
 
   // Lowest set bit of a 16-bit vector: {found, index}.
   function [4:0] first_set;
@@ -69,7 +75,7 @@ module lif16_arbiter (
       if (rst) out_addr <= 4'd0;
     end else begin
       pend <= (pend & ~done) | spike;  // set wins over clear
-      if (|(spike & pend & ~done)) overflow <= 1'b1;
+      if (fire & |(hit & pend & ~done)) overflow <= 1'b1;
       if (load) begin
         out_valid <= 1'b1;
         out_addr  <= pick;
