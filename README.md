@@ -12,11 +12,6 @@
 
 > *Sixteen silicon neurons that sleep until a spike arrives.*
 
-**LIF-16** is a 16-neuron **leaky integrate-and-fire** array for SkyWater 130 nm, built through
-[Tiny Tapeout](https://tinytapeout.com). Spikes enter and leave as **address events**, the way
-biological axons carry them, and every neuron sits behind **its own clock gate**: a neuron gets clock
-edges only on the clocks where it has work to do, so an idle network costs almost nothing.
-
 ---
 
 ## 🧠 At a glance
@@ -39,9 +34,6 @@ edges only on the clocks where it has work to do, so an idle network costs almos
 
 ## ⚡ The neuron
 
-Each neuron changes state only on a clock where it is enabled, and each change is **leak, then
-integrate, then fire**, in a single cycle, in integers:
-
 $$
 V_1 = \begin{cases} \max(V - L,\ 0) & \text{on a tick} \\ V & \text{otherwise} \end{cases}
 \qquad
@@ -54,22 +46,9 @@ V' = \begin{cases} 0 & \text{if spike} \\ V_2 & \text{otherwise} \end{cases}, \q
 r' = \begin{cases} R & \text{if spike} \\ r - 1 & \text{on a tick, if } r > 0 \\ r & \text{otherwise} \end{cases}
 $$
 
-A **hit** is an accepted input event for this neuron while r = 0; an event that reaches a refractory
-neuron is dropped and raises `DROP`. A tick can only lower V, so spikes follow input events only.
-The leak is **linear** on purpose: V reaches 0 within ⌈V/L⌉ ticks, so every idle neuron returns to
-rest, and then its clock stops for good. (A shift leak, V − V≫k, stalls above zero once V≫k rounds
-to 0.)
-
 <p align="center">
   <img src="docs/images/lif16_dynamics.png" alt="Raster of input events and output spikes for 16 neurons, and membrane potential traces of three neurons" width="92%">
 </p>
-
-<sub>**RTL simulation of the chip, 25 % input activity**: every clock an event arrives
-with probability 0.25 for a random neuron with weight +1 to +7; θ = 64, L = 1, R = 1, a tick every
-100 clocks. **a**, input events (dots) and output spikes (bars) over the first 80 µs: 1,000 events
-give 43 spikes. **b**, membrane potential of the three busiest neurons: a step up for each event, a
-small step down on each tick, and back to 0 when V reaches θ. The reference model's V matched the
-chip's on every clock.</sub>
 
 ---
 
@@ -131,66 +110,27 @@ flowchart TB
     style ARB fill:#fdf5f9,stroke:#a3166f,color:#1f2328
 ```
 
-- **Input stage (always on).** Captures every pin on every clock (Edge 0). In slow mode each strobe
-  goes through a two-flop synchroniser and acts once per rising edge; the data bits travel with the
-  strobe, so an action always uses the data that was on the pins when its strobe was first seen.
-  Holds the configuration registers and makes the one-clock CLEAR pulse.
-- **Integrate and fire (shared).** At most one event arrives per clock, so the leak-add-saturate-compare
-  step is built once for the addressed neuron instead of sixteen times. In Yosys this cut the cell
-  area by 26 %, from 21,167 µm² to 15,634 µm², and it is what lets the design fit 1x2 tiles. The
-  result goes back to the neurons as data (the V and r the event leaves behind), and each neuron
-  takes it only if the event hit it.
-- **16 neurons.** Each holds V (8 bits) and r (2 bits) behind its own `sky130_fd_sc_hd__dlclkp`
-  integrated clock gate, plus its own leak subtractor, since a tick reaches all of them at once.
-- **Spike arbiter (always on).** A spike sets its neuron's pending flag; the arbiter moves one pending
-  address per clock to `OUT_ADDR`, round-robin from the address after the last one sent, and holds it
-  until the host takes it.
-- **PEEK.** Reads any neuron's V on `uo_out`, one clock after the request.
-
-### 💤 Clock gating: idle neurons sleep
-
-The enable for neuron *i* is built only from registers (the input stage, the configuration and the
-neuron's own V and r), so it is settled long before the gate's latch closes:
+### 💤 Clock gating
 
 ```
 en_i = !GATE_EN | reset | clear | hit_i | (tick & ((L != 0 & V_i != 0) | r_i != 0))
 ```
 
-Reset and CLEAR force every gate open, since a gated neuron would otherwise never see the synchronous
-reset. The cell is instantiated by name inside a small wrapper (`src/lif16_clkgate.v`), so synthesis
-can neither swap nor remove it; RTL simulation uses a behavioural model of the same wrapper.
-
 <p align="center">
   <img src="docs/images/lif16_clock_gating.png" alt="Neuron clock edges with clock gating on and off at three input event rates" width="88%">
 </p>
-
-<sub>**Clock edges that reach the neuron registers** (RTL simulation): 100,000
-clocks per run, events on 5 %, 25 % or 100 % of clocks to random neurons with weight +1 to +7, θ = 64,
-L = 1, R = 1, a tick every 100 clocks, the same stimulus with gating on and off. With gating on, the
-16 neurons together see 1.25 %, 2.47 % and 6.26 % of the 1.6 million edges an ungated array gets:
-80×, 41× and 16× fewer. The outputs are identical either way (test 15).</sub>
 
 ---
 
 ## 🔬 The chip
 
-### Layout by RTL module
-
 <p align="center">
   <img src="docs/images/chip_layout_modules.png" alt="Placed and routed LIF-16 with every cell coloured by RTL module, and a bar chart of cell area by module" width="96%">
 </p>
 
-<sub>**Placed and routed LIF-16 on SkyWater 130 nm** (Tiny Tapeout 1x2 tiles, 161 × 226 µm). Every
-standard cell is drawn at its placed location and coloured by the RTL module it was synthesised
-from; N0–N15 mark the centre of each neuron, and the 16 outlined yellow cells are the per-neuron
-clock gates. Right: standard-cell area by module, fill, decap and tap cells excluded. The sixteen
-neurons take 54 % of the 25,173 µm² of logic, the shared integrate-and-fire datapath with the flags
-and PEEK mux 16 %.</sub>
-
 | Floorplan and I/O pins | Clock tree (CTS) | Standard-cell density |
 |:---:|:---:|:---:|
 | <img src="docs/images/chip_floorplan.png" alt="Floorplan with power straps and I/O pins" width="260"> | <img src="docs/images/chip_clock_tree.png" alt="Clock tree with 87 buffers and 16 clock gates" width="260"> | <img src="docs/images/chip_density.png" alt="Standard-cell density heat map" width="260"> |
-| 19 input and 24 output pins on the top edge; four VPWR and four VGND straps on met4 | 87 clock buffers (red) and 16 clock gates (orange) clock 244 flip-flops (yellow); each gate drives only its own neuron's V and r | Local utilisation in 10 µm bins: 0.73 on average, up to 1.0 |
 
 ### GDS render
 
@@ -216,14 +156,6 @@ and PEEK mux 16 %.</sub>
 
 ### Timing closure
 
-The first build met 50 MHz at the typical corner but missed it at the slow corner by 3.9 ns. Its
-worst-path reports showed two causes. The path itself was long:
-V gathered after the leak, then add, saturate and compare, then *fire* fanned out to 160
-multiplexers. And the resizer had used the delay cell `clkdlybuf4s25_1` for 107 of its 115 fanout
-buffers; four of them sat on the worst path, 4.4 ns of its 24.4 ns at the slow corner (nine, 12.0 ns
-of 25.5 ns, in the build with only the shorter path). Each fix alone fell short; together they
-closed it:
-
 | Build (1x2 tiles unless noted) | Setup slack, tt | Setup slack, ss at max RC |
 |---|---|---|
 | First build | +7.89 ns | −3.88 ns |
@@ -232,15 +164,6 @@ closed it:
 | Delay cells excluded from place and route | +8.31 ns | −3.62 ns |
 | Shorter integrate-and-fire path, with repair after global routing | +6.85 ns | −4.93 ns |
 | **Shorter path, reset off the strobes, delay cells excluded (this design)** | **+8.98 ns** | **+1.03 ns** |
-
-- **Delay cells out.** `src/config.json` excludes `clkdlybuf4s*` and `dlymetal6s*` from synthesis
-  and place and route (`EXTRA_EXCLUDED_CELLS`); hold fixing still has the `dlygate4sd*` cells.
-- **A shorter path, with the same behaviour.** V is selected from its register instead of after the
-  leak, the spike decision comes from one add beside the V2 add instead of after saturation, and it
-  returns to the neurons as data rather than as the select of 160 multiplexers. TICK and the
-  one-hot event select are no longer gated with reset, which kept the heavily loaded reset net on
-  the path. Tests 1–15 compare every V and r with the reference model on every clock, before and
-  after.
 
 | | |
 |---|---|
@@ -274,9 +197,6 @@ closed it:
 | `uo_out[7]` | out | ACTIVE | at least one neuron has work this clock |
 | `uio_out`, `uio_oe` | out | — | tied to 0: all eight `uio` pins are inputs |
 
-While PEEK is high, `uo_out[7:0]` carries V of the selected neuron instead of the flags, and
-`OUT_READY` is ignored, so no spike leaves while `OUT_ADDR` is hidden.
-
 ### Configuration registers
 
 | Addr | Name | Bits | Field | Reset |
@@ -290,8 +210,6 @@ While PEEK is high, `uo_out[7:0]` carries V of the selected neuron instead of th
 | 2 | CTRL | [2] | CLEAR: 1 zeroes every V, r, pending spike and OVERFLOW; self-clearing | 0 |
 | 2 | CTRL | [7:3] | reserved | 0 |
 | 3 | — | — | reserved | — |
-
-After reset, `LEAK_REFR = 0x11` and `CTRL = 0x01`: gating on, slow mode.
 
 ### Timing
 
@@ -313,12 +231,6 @@ After reset, `LEAK_REFR = 0x11` and `CTRL = 0x01`: gating on, slow mode.
 
 ## 🧪 Verification
 
-The tests are **plain Verilog**: a self-checking testbench (`test/tb.v`) and a cycle-accurate
-reference model (`test/lif16_model.v`) in integer arithmetic, sharing no code with the RTL. The
-model runs beside the chip and the two must agree on `uo_out` **on every clock**; in RTL simulation
-every neuron's V and r are compared on every clock too. Each directed test also checks
-hand-computed answers.
-
 | # | Test | What it checks | RTL | Gate level |
 |---|---|---|---|---|
 | 1 | reset | registers, V, r and flags after `rst_n`, also with the gates closed | ✅ | ✅ |
@@ -338,11 +250,6 @@ hand-computed answers.
 | 15 | gating_equivalence | test 14 with `GATE_EN = 0` and `1`: identical outputs, clock for clock | ✅ | ✅ |
 | 16 | gate_level | tests 1–15 on the netlist | — | ✅ |
 
-Over the 100,000 random clocks the stimulus produced 41,595 events (4,532 dropped by refractory
-neurons), 3,038 ticks, 1,765 spikes and 39 merged spikes, with zero chip-model mismatches. Three
-deliberately injected bugs (no saturation, a missing leak term in the clock enable, clear winning
-over set in the arbiter) each failed several tests.
-
 ---
 
 ## 📊 Results
@@ -353,52 +260,6 @@ over set in the arbiter) each failed several tests.
 | Top event rate | 50 M events/s at 50 MHz (one event and one spike per clock); f<sub>max</sub> ≈ 91 MHz typical, ≈ 53 MHz at the slow corner | tests 7 and 14; post-route STA |
 | Event-to-spike latency | 2 clocks (fast mode), 3 clocks (slow mode) | test 2, RTL and gate level |
 | Neuron clock edges, gating on | 1.25 % / 2.47 % / 6.26 % of ungated at 5 / 25 / 100 % input | RTL simulation, 100,000 clocks per run |
-
----
-
-## 🧩 Design notes
-
-- **Shared integrate-and-fire, built for timing.** The leak, add, saturate and compare are computed
-  once per clock for the addressed neuron. Everything that does not depend on V (w − L and
-  w − L − θ) is ready early in the clock, so once V is selected one add gives V2 and a second add,
-  in parallel, gives the spike decision: since θ ≤ 255, V2 ≥ θ exactly when θ = 0 or V1 + w ≥ θ,
-  with no need to saturate first. The spike decision then travels as data, not as the select of
-  160 multiplexers. Behaviour is identical to computing it per neuron (tests 1–15 compare every V
-  and r with the reference model on every clock); area drops 26 %.
-- **V never rests at 255.** Since θ ≤ 255, a V that saturates at 255 always meets θ and fires.
-- **At most one neuron fires per clock**, since at most one event arrives per clock. Sixteen neurons
-  fired back to back leave as 16 spikes on 16 consecutive clocks, in round-robin order.
-- **PEEK pauses the output handshake**, so a spike is never taken while `OUT_ADDR` is hidden.
-- **CLEAR also drops a spike waiting on `OUT_ADDR`** (`OUT_VALID` goes low); it takes effect the
-  clock after the write, and events in that clock are discarded. DROP is not cleared.
-- **A hit uses r before the tick:** an event in the same clock as the tick that ends the refractory
-  period is still dropped.
-- **Reset is synchronised** with two flops, so it takes effect two clocks after `rst_n` falls. It
-  overrides every register, so TICK and the event select are not gated with it; ACTIVE is held low
-  during reset instead.
-
----
-
-## 🗂️ Repository layout
-
-```
-src/
-  project.v           top module tt_um_anujgite10_10_lif16: pins, shared datapath, flags, PEEK
-  lif16_ctrl.v        input register, synchroniser, command decode, configuration registers
-  lif16_neuron.v      one neuron: leak, V and r registers behind its clock gate
-  lif16_clkgate.v     wrapper around sky130_fd_sc_hd__dlclkp_2
-  lif16_arbiter.v     pending flags, round-robin pick, output register, OVERFLOW
-  config.json         Tiny Tapeout / LibreLane configuration
-test/
-  tb.v                self-checking testbench, tests 1-15
-  lif16_model.v       cycle-accurate reference model
-  lif16_clkgate_model.v  behavioural clock gate for RTL simulation
-  Makefile            Icarus Verilog build, RTL and gate level
-docs/
-  info.md             Tiny Tapeout datasheet page
-  images/             simulation figures, chip layout figures, GDS render
-info.yaml             Tiny Tapeout project description and pinout
-```
 
 ---
 
