@@ -22,7 +22,7 @@ design fits two Tiny Tapeout tiles (161 × 226 µm) and meets timing at 50 MHz i
 corners.
 
 <p align="center">
-  <img src="docs/images/chip_annotated.png" alt="GDS render of LIF-16 with the input stage, integrate-and-fire datapath, spike arbiter, 16 neurons, clock gates and I/O pins marked" width="90%">
+  <img src="docs/images/chip_annotated.png" alt="GDS render of LIF-16 with the 16 neurons N0 to N15, the input stage, the spike arbiter and the integrate-and-fire datapath outlined and labelled, 161.00 by 225.76 µm" width="72%">
 </p>
 
 <p align="center"><b>3D view:</b> <a href="https://anujgite10-10.github.io/tt-lif16/">anujgite10-10.github.io/tt-lif16</a></p>
@@ -160,17 +160,6 @@ en_i = !GATE_EN | reset | clear | hit_i | (tick & ((L != 0 & V_i != 0) | r_i != 
 | Slow corner (ss, 100 °C, 1.60 V) | setup slack +1.52 ns (+1.03 ns at maximum wire RC): f<sub>max</sub> ≈ 54 MHz (53 MHz) |
 | Utilisation | 75 % of the 34,255 µm² core (2,437 logic cells) |
 | Max-slew and max-capacitance checks | warnings only: 175 slew at the typical corner; 870 slew and 11 capacitance at the slow corner |
-
-### Timing closure
-
-| Build (1x2 tiles unless noted) | Setup slack, tt | Setup slack, ss at max RC |
-|---|---|---|
-| First build | +7.89 ns | −3.88 ns |
-| Timing repair after global routing | +8.49 ns | −2.89 ns |
-| 2x2 tiles | +8.60 ns | −2.40 ns |
-| Delay cells excluded from place and route | +8.31 ns | −3.62 ns |
-| Shorter integrate-and-fire path, with repair after global routing | +6.85 ns | −4.93 ns |
-| **Shorter path, reset off the strobes, delay cells excluded (this design)** | **+8.98 ns** | **+1.03 ns** |
 
 | | |
 |---|---|
